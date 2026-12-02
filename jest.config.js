@@ -9,6 +9,7 @@ module.exports = {
 
   // Simulates browser environment for React components
   testEnvironment: 'jsdom',
+  testPathIgnorePatterns: ['/node_modules/', '<rootDir>/e2e/'],
 
   // Runs setup scripts after Jest environment setup
   setupFilesAfterEnv: ['<rootDir>/src/setupTests.js'],

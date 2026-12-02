@@ -420,6 +420,43 @@ describe('<SectionEditor />', () => {
     expect(finalSection.files).toHaveLength(2);
   });
 
+  it('deduplicates the same Download selection until the editor remounts', async () => {
+    const selection = () => new File(['fixture'], 'deduplicated.txt', {
+      type: 'text/plain', lastModified: 12345,
+    });
+    const uploader = globalThis as typeof globalThis & { __sectionEditorUploaderFiles?: File[] };
+    mockedUploadSectionFile.mockImplementation(({ file }) => ({
+      meta: { arg: { file } },
+    }) as unknown as ReturnType<typeof uploadDownloadSectionFile>);
+    let nextId = 0;
+    fakeDispatch.mockImplementation((action: FakeDownloadUploadAction) => ({
+      unwrap: async () => ({ file: { id: `file-${++nextId}`, fileName: action.meta.arg.file.name } }),
+    }));
+    const element = (section: SectionDraft) => (
+      <SectionEditor index={0} section={section} productType="DOWNLOAD" productId="product-download"
+        onRemove={removeParentMock} onChange={changeParentMock} />
+    );
+    const section = { ...baseSection, id: 'section-download' };
+    const firstView = render(element(section));
+    for (let attempt = 0; attempt < 2; attempt++) {
+      uploader.__sectionEditorUploaderFiles = [selection()];
+      await act(async () => { fireEvent.click(screen.getByTestId('file-uploader')); });
+    }
+    expect(mockedUploadSectionFile).toHaveBeenCalledTimes(1);
+    expect(changeParentMock).toHaveBeenCalledTimes(1);
+    const saved = changeParentMock.mock.calls[0][1];
+    expect(saved.files).toEqual([expect.objectContaining({ id: 'file-1' })]);
+    firstView.unmount();
+
+    render(element(saved));
+    uploader.__sectionEditorUploaderFiles = [selection()];
+    await act(async () => { fireEvent.click(screen.getByTestId('file-uploader')); });
+    expect(mockedUploadSectionFile).toHaveBeenCalledTimes(2);
+    expect(changeParentMock).toHaveBeenLastCalledWith(0, expect.objectContaining({
+      files: [expect.objectContaining({ id: 'file-1' }), expect.objectContaining({ id: 'file-2' })],
+    }));
+  });
+
   it('clears the failed file upload alert after its confirmed retry succeeds', async () => {
     const uploadSection: SectionDraft = {
       id: 'section-download',

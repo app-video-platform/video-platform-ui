@@ -80,6 +80,41 @@ describe('product listeners', () => {
     ]);
   });
 
+  it('starts a fresh session with no notifications and marks each new success as unread', async () => {
+    const store = makeStore();
+    store.dispatch(addImageToProduct.fulfilled(
+      { productId: 'product-1', imageUrl: 'https://cdn.example.test/image.jpg' },
+      'success', { productId: 'product-1', image: new File(['fixture'], 'image.jpg') },
+    ));
+    await Promise.resolve();
+    expect(store.getState().notifications.notifications).toEqual([
+      expect.objectContaining({ title: 'Image Upload', type: 'SUCCESS', isRead: false }),
+    ]);
+    expect(makeStore().getState().notifications.notifications).toEqual([]);
+  });
+
+  it.each([
+    ['create Product', createProduct.rejected.type],
+    ['update Product', updateProductDetails.rejected.type],
+    ['upload image', addImageToProduct.rejected.type],
+    ['create section', createProductSection.rejected.type],
+    ['update section', updateProductSection.rejected.type],
+    ['create lesson', createCourseLesson.rejected.type],
+    ['update lesson', updateCourseLesson.rejected.type],
+  ])('keeps the prior notification when %s fails', async (_action, type) => {
+    const store = makeStore();
+    store.dispatch(addImageToProduct.fulfilled(
+      { productId: 'product-1', imageUrl: 'https://cdn.example.test/image.jpg' },
+      'prior-success', { productId: 'product-1', image: new File(['fixture'], 'image.jpg') },
+    ));
+    await Promise.resolve();
+    const prior = store.getState().notifications.notifications;
+    expect(prior).toHaveLength(1);
+    store.dispatch({ type, error: { message: 'Synthetic rejection' }, meta: { requestStatus: 'rejected' } });
+    await Promise.resolve();
+    expect(store.getState().notifications.notifications).toEqual(prior);
+  });
+
   it('dispatches section notifications with the section title in both messages', async () => {
     const store = makeStore();
 

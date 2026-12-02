@@ -431,6 +431,27 @@ describe('<ProductMediaSection />', () => {
     expect(onAddGalleryImage).not.toHaveBeenCalled();
   });
 
+  it.each([['video/mp4', 'mp4'], ['video/webm', 'webm']])('accepts %s at exactly 100 MiB and rejects one byte more', async (mime, extension) => {
+    const user = userEvent.setup();
+    const { onUploadPromoVideo } = renderSection();
+    const upload = screen.getByRole('button', { name: /select an optional product promo video/i });
+    const exact = new File(['fixture'], `promo.${extension}`, { type: mime });
+    const oversized = new File(['fixture'], `promo-large.${extension}`, { type: mime });
+    const limit = 100 * 1024 * 1024;
+    Object.defineProperty(exact, 'size', { value: limit });
+    Object.defineProperty(oversized, 'size', { value: limit + 1 });
+    const label = upload.textContent ?? '';
+    mockUploaderFilesByNote.set(label, [exact]);
+    await user.click(upload);
+    expect(onUploadPromoVideo).toHaveBeenCalledTimes(1);
+    expect(onUploadPromoVideo).toHaveBeenCalledWith(exact);
+    expect(screen.queryByRole('alert')).toBeNull();
+    mockUploaderFilesByNote.set(label, [oversized]);
+    await user.click(upload);
+    expect(await screen.findByRole('alert')).toHaveTextContent('100 MB or smaller');
+    expect(onUploadPromoVideo).toHaveBeenCalledTimes(1);
+  });
+
   it('rejects unsupported and oversized promo videos before upload', async () => {
     const user = userEvent.setup();
     const onUploadPromoVideo = jest.fn();

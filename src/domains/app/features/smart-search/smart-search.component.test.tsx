@@ -49,6 +49,27 @@ describe('SmartSearch query freshness', () => {
     jest.useRealTimers();
   });
 
+  it('debounces two trimmed characters for 250ms and cancels a cleared pending query', async () => {
+    renderSmartSearch();
+    const input = screen.getByRole('combobox', { name: 'Product search' });
+    fireEvent.change(input, { target: { value: ' a ' } });
+    await act(async () => { jest.advanceTimersByTime(500); });
+    expect(fetchProducts).not.toHaveBeenCalled();
+    fireEvent.change(input, { target: { value: ' ab ' } });
+    await act(async () => { jest.advanceTimersByTime(249); });
+    expect(fetchProducts).not.toHaveBeenCalled();
+    await act(async () => { jest.advanceTimersByTime(1); });
+    expect(fetchProducts).toHaveBeenCalledTimes(1);
+    expect(fetchProducts).toHaveBeenLastCalledWith({ term: 'ab', page: 0, size: 10 });
+    await screen.findByRole('option', { name: 'ab suggestion' });
+    fireEvent.change(input, { target: { value: 'replacement' } });
+    fireEvent.change(input, { target: { value: '' } });
+    await act(async () => { jest.advanceTimersByTime(500); });
+    expect(fetchProducts).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole('option')).not.toBeInTheDocument();
+    expect(input).toHaveAttribute('aria-expanded', 'false');
+  });
+
   it('submits the current raw query after replacing a highlighted old suggestion', async () => {
     renderSmartSearch();
     const input = screen.getByRole('combobox', { name: 'Product search' });
