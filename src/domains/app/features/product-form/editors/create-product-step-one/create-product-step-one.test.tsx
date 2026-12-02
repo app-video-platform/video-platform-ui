@@ -441,4 +441,30 @@ describe('<CreateProductStepOne />', () => {
     fireEvent.click(continueBtn);
     expect(mockedCreateProduct).not.toHaveBeenCalled();
   });
+  it('blocks a controlled missing-type state even when its name is populated', () => {
+    render(<CreateProductStepOne formData={{ ...baseFormData, name: 'Valid title', type: '' } as unknown as ProductDraft}
+      setField={setFieldMock} errors={{}} showRestOfForm={false} userId="fixture-owner"
+      setShowLoadingRestOfForm={setShowLoadingMock} setShowRestOfForm={setShowRestMock} />);
+    expect(screen.getByTestId('btn-continue')).toBeDisabled();
+    fireEvent.keyDown(screen.getByTestId('input-name'), { key: 'Enter' });
+    expect(fakeDispatch).not.toHaveBeenCalled();
+  });
+
+  it('blocks button and keyboard duplicates while the initial create is pending', async () => {
+    let complete!: (value: object) => void;
+    const pending = new Promise<object>((resolve) => { complete = resolve; });
+    fakeDispatch.mockReturnValue({ unwrap: () => pending });
+    render(<CreateProductStepOne formData={{ ...baseFormData, name: 'Pending title' }}
+      setField={setFieldMock} errors={{}} showRestOfForm={false} userId="fixture-owner"
+      setShowLoadingRestOfForm={setShowLoadingMock} setShowRestOfForm={setShowRestMock} />);
+    fireEvent.click(screen.getByTestId('btn-continue'));
+    expect(screen.getByTestId('btn-continue')).toBeDisabled();
+    fireEvent.click(screen.getByTestId('btn-continue'));
+    fireEvent.keyDown(screen.getByTestId('input-name'), { key: 'Enter' });
+    expect(fakeDispatch).toHaveBeenCalledTimes(1);
+    await act(async () => { complete({ id: 'pending-created', type: 'COURSE', sections: [] }); });
+    expect(mockNavigate).toHaveBeenCalledWith('/app/products/edit/pending-created', { replace: true });
+    expect(fakeDispatch).toHaveBeenCalledTimes(1);
+  });
+
 });

@@ -185,3 +185,30 @@ describe('AppRouter role routing', () => {
     },
   );
 });
+
+const productManagementRoutes = [
+  ['/products', 'Products list'],
+  ['/products/create', 'Product form'],
+  ['/products/edit/product-1', 'Product form'],
+  ['/products/edit/COURSE/product-1', 'Product form'],
+  ['/products/product-1', 'Product overview'],
+  ['/products/product-1/landing-page', 'Product landing page builder'],
+  ['/products/product-1/preview', 'Product preview'],
+];
+const roleManagementRoutes = [
+  ...[...productManagementRoutes, ['/customers', 'Customers list'], ['/customers/cust-1', 'Customer detail'],
+    ['/sales', 'Sales'], ['/analytics', 'Analytics'], ['/storefront', 'Creator Storefront']]
+    .map(([path, page]) => ['NAV-004', UserRole.CREATOR, path, page]),
+  ...[...productManagementRoutes, ['/admin', 'Admin dashboard'], ['/admin/users', 'Admin users'],
+    ['/admin/products', 'Admin products'], ['/admin/products/create', 'Product form'], ['/admin/audit', 'Admin audit']]
+    .map(([path, page]) => ['NAV-005', UserRole.ADMIN, path, page]),
+];
+
+describe('Management route authorization contracts', () => {
+  it.each(roleManagementRoutes)('%s %s resolves permitted %s to %s', (_case, role, path, page) => {
+    // Real AppRouter and ProtectedRoute; pages are controlled so ownership/data
+    // failures cannot masquerade as a routing or role-guard result.
+    renderRouter([role as UserRole], path);
+    expect(screen.getByText(page)).toBeInTheDocument();
+  });
+});

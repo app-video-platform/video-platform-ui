@@ -10,7 +10,12 @@
     "lint:fix": "eslint \"src/**/*.{js,jsx,ts,tsx}\" --fix",
     "tsc": "tsc --noEmit",
     "storybook": "storybook dev -p 6006",
-    "build-storybook": "storybook build"
+    "build-storybook": "storybook build",
+    "qa:install": "npm ci --prefix e2e && npm exec --prefix e2e -- playwright install chromium",
+    "qa:storage": "node e2e/install-storage.mjs",
+    "qa:typecheck": "tsc --project e2e/tsconfig.json",
+    "qa:local": "node e2e/run.mjs",
+    "qa:deployed": "node e2e/deployed.mjs"
   },
   "dependencies": {
     "@amraneze/osm-autocomplete": "^0.0.7-beta",

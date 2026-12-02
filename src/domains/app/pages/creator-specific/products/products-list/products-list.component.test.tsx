@@ -277,11 +277,19 @@ describe('<ProductsList />', () => {
     expect(screen.getByText('No products match these filters.')).toBeInTheDocument();
   });
 
-  it('formats prices and fixture-only Membership recurrence clearly', () => {
-    renderProductsList();
+  it.each([['true', '€39 / month'], ['false', '€39']])(
+    'formats a Membership without recurring metadata with the inspection flag %s', (flag, expectedPrice) => {
+      process.env.REACT_APP_USE_MOCKS = flag;
+      productSummaries = [...productsFixture, {
+        id: 'membership-explicit', title: 'Explicit yearly Membership', type: 'MEMBERSHIP', status: 'DRAFT',
+        price: 47, pricingModel: 'RECURRING', billingInterval: 'YEAR', currency: 'EUR',
+      }];
+      renderProductsList();
 
-    expect(screen.getByText('€149')).toBeInTheDocument();
-    expect(screen.getByText('€39 / month')).toBeInTheDocument();
-    expect(screen.getByText('Free')).toBeInTheDocument();
-  });
+      expect(screen.getByText('€149')).toBeInTheDocument();
+      expect(screen.getByText(expectedPrice)).toBeInTheDocument();
+      expect(screen.getByText('€47 / year')).toBeInTheDocument();
+      expect(screen.getByText('Free')).toBeInTheDocument();
+    },
+  );
 });

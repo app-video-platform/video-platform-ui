@@ -4,7 +4,7 @@ import React from 'react';
 import { configureStore } from '@reduxjs/toolkit';
 import MockAdapter from 'axios-mock-adapter';
 import { Provider } from 'react-redux';
-import { render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 
 import httpClient from 'core/api/http-client';
@@ -353,6 +353,23 @@ describe('<ProductPage />', () => {
     ).toBeDisabled();
     expect(screen.queryByRole('button', { name: 'Add to cart' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Buy now' })).toBeNull();
+  });
+
+  it.each(['free', 0] as const)('routes a legacy Membership with price %s through free enrollment in the controlled reader', async (price) => {
+    mock.onGet('api/products/membership-1').reply(200, { ...membershipProduct, price });
+    mock.onGet('api/entitlements/products/membership-1/access').reply(200, { hasAccess: false });
+    mock.onPost('api/entitlements/products/membership-1/enroll').reply(201, { id: 'fixture-entitlement', product: { id: 'membership-1', price } });
+    const [user] = authorizedReaders[1];
+    renderProductPage('/app/product/membership-1', user);
+
+    const enroll = await screen.findByRole('button', { name: 'Enroll for free' });
+    expect(screen.queryByRole('button', { name: 'Membership checkout unavailable' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Buy now' })).toBeNull();
+    fireEvent.click(enroll);
+    expect(await screen.findByRole('button', { name: 'In your library' })).toBeDisabled();
+    expect(mock.history.post.map(request => request.url)).toEqual([
+      'api/entitlements/products/membership-1/enroll',
+    ]);
   });
 
   it('renders representative Course content from loaded sections and lessons', async () => {

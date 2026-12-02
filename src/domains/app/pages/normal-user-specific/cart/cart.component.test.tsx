@@ -158,7 +158,21 @@ describe('<Cart /> Commerce checkout', () => {
     expect(toast.error).toHaveBeenCalledWith(
       'Free and paid products cannot be checked out together. Please split your cart.',
     );
+    expect(enrollInFreeProductAPI).not.toHaveBeenCalled();
     expect(createCommerceCheckoutSessionAPI).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['missing identity', [paidProduct({ id: undefined })], 'One or more cart products cannot be checked out yet.'],
+    ['duplicate identity', [paidProduct(), paidProduct()], 'Duplicate products cannot be checked out together.'],
+  ])('rejects controlled %s state before either transport starts', (_label, products, message) => {
+    // Normal collection ingress drops these shapes; directly exercise the defensive guard.
+    const store = renderCart(products as ProductMinimised[]);
+    fireEvent.click(screen.getByRole('button', { name: 'Proceed to checkout' }));
+    expect(toast.error).toHaveBeenCalledWith(message);
+    expect(createCommerceCheckoutSessionAPI).not.toHaveBeenCalled();
+    expect(enrollInFreeProductAPI).not.toHaveBeenCalled();
+    expect(store.getState().shopCart.products).toEqual(products);
   });
 
   it('clears the cart only after a paid order is confirmed', async () => {
@@ -213,7 +227,7 @@ describe('<Cart /> Commerce checkout', () => {
     expect(store.getState().shopCart.products).toHaveLength(1);
   });
 
-  it('retains the cart for terminal unsuccessful paid statuses', async () => {
+  it.each(['FAILED', 'EXPIRED', 'REFUNDED'])('retains the cart for a %s paid order', async (status) => {
     (createCommerceCheckoutSessionAPI as jest.Mock).mockResolvedValue({
       orderId: 'order-1',
       status: 'PENDING',
@@ -221,7 +235,7 @@ describe('<Cart /> Commerce checkout', () => {
     });
     (getCommerceOrderAPI as jest.Mock).mockResolvedValue({
       orderId: 'order-1',
-      status: 'FAILED',
+      status,
     });
     const store = renderCart([paidProduct()]);
 
@@ -233,5 +247,6 @@ describe('<Cart /> Commerce checkout', () => {
       );
     });
     expect(store.getState().shopCart.products).toHaveLength(1);
+    expect(screen.queryByText('Library products route')).not.toBeInTheDocument();
   });
 });
