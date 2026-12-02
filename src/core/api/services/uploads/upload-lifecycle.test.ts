@@ -8,8 +8,11 @@ describe('storage upload mock flag', () => {
 
   afterEach(() => {
     global.fetch = originalFetch;
-    if (originalFlag === undefined) delete process.env.REACT_APP_USE_MOCKS;
-    else process.env.REACT_APP_USE_MOCKS = originalFlag;
+    if (originalFlag === undefined) {
+      delete process.env.REACT_APP_USE_MOCKS;
+    } else {
+      process.env.REACT_APP_USE_MOCKS = originalFlag;
+    }
   });
 
   it.each([

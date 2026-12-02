@@ -8,25 +8,31 @@ import { createBlankMembershipResourceDraft, createBlankMembershipVideoDraft } f
 // Exercise the application's real editor, uploader and Uppy restriction engine.
 // Large sizes are controlled File metadata, never a large byte-transfer claim.
 const limit = 500 * 1024 * 1024;
+const originalResizeObserver = global.ResizeObserver;
 
 beforeAll(() => {
   global.ResizeObserver = class {
-    observe() {}
-    unobserve() {}
-    disconnect() {}
+    observe = jest.fn();
+    unobserve = jest.fn();
+    disconnect = jest.fn();
   };
+});
+
+afterAll(() => {
+  global.ResizeObserver = originalResizeObserver;
 });
 
 for (const kind of ['VIDEO', 'RESOURCE'] as const) {
   for (const size of [limit, limit + 1]) {
     it(`${kind} real uploader ${size === limit ? 'accepts the maximum' : 'rejects above maximum'} metadata size`, async () => {
       const saved = jest.fn();
+      const cancel = jest.fn();
       function Editor() {
         const [video, setVideo] = useState({ ...createBlankMembershipVideoDraft(), title: 'Synthetic Video' });
         const [resource, setResource] = useState({ ...createBlankMembershipResourceDraft(), title: 'Synthetic Resource' });
         return kind === 'VIDEO'
-          ? <MembershipVideoEditor value={video} onChange={setVideo} onSave={() => saved(video.video)} onCancel={() => {}} />
-          : <MembershipResourceEditor value={resource} onChange={setResource} onSave={() => saved(resource.file)} onCancel={() => {}} />;
+          ? <MembershipVideoEditor value={video} onChange={setVideo} onSave={() => saved(video.video)} onCancel={cancel} />
+          : <MembershipResourceEditor value={resource} onChange={setResource} onSave={() => saved(resource.file)} onCancel={cancel} />;
       }
       const { container } = render(<Editor />);
       await waitFor(() => expect(container.querySelector('input[type="file"]')).not.toBeNull());
