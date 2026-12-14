@@ -241,4 +241,29 @@ describe('evaluateProductReadiness', () => {
 
     expect(includedProductReady.isReadyToPublish).toBe(true);
   });
+
+  it.each([
+    ['blank name', '   ', 25, 'MONTH', 'missing-name'],
+    ['zero price', 'Membership', 0, 'MONTH', 'invalid-recurring-price'],
+    ['negative price', 'Membership', -1, 'YEAR', 'invalid-recurring-price'],
+    ['unsupported interval', 'Membership', 25, 'WEEK', 'invalid-recurring-price'],
+  ])('rejects Membership %s with otherwise published content', (_label, name, amount, interval, blocker) => {
+    const result = evaluateProductReadiness({
+      formData: baseProduct({ type: 'MEMBERSHIP', name: String(name), price: 25 }),
+      recurringPricing: { ...recurringPricing, amount: Number(amount), interval: interval as typeof recurringPricing.interval },
+      membershipNativeContentItems: [publishedPost()],
+    });
+    expect(result.isReadyToPublish).toBe(false);
+    expect(result.blockers.map((issue) => issue.id)).toEqual([blocker]);
+  });
+
+  it.each(['MONTH', 'YEAR'] as const)('accepts Membership %s authoring readiness with a published Post', (interval) => {
+    const result = evaluateProductReadiness({
+      formData: baseProduct({ type: 'MEMBERSHIP', price: 25 }),
+      recurringPricing: { ...recurringPricing, interval },
+      membershipNativeContentItems: [publishedPost()],
+    });
+    expect(result.isReadyToPublish).toBe(true);
+    expect(result.blockers).toEqual([]);
+  });
 });

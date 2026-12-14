@@ -139,3 +139,7 @@ storybook-static
 
 # Codex visual-inspection screenshots
 /artifacts/
+
+# Local regression test reports
+/.qa-results/
+/.qa-cache/

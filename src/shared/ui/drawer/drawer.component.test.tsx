@@ -1,7 +1,7 @@
 /// <reference types="@testing-library/jest-dom" />
 
 import React from 'react';
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 import Drawer from './drawer.component';
@@ -50,6 +50,35 @@ describe('<Drawer />', () => {
     );
 
     expect(screen.getByRole('button', { name: 'Open drawer' })).toHaveFocus();
+  });
+
+  it('keeps keyboard focus on Close when the Drawer body has no controls', async () => {
+    const user = userEvent.setup();
+    const Example = () => {
+      const [open, setOpen] = React.useState(false);
+      return <>
+        <button type="button" onClick={() => setOpen(true)}>Open empty drawer</button>
+        <Drawer open={open} title="Empty drawer" onClose={() => setOpen(false)}>{null}</Drawer>
+      </>;
+    };
+    const originalOverflow = document.body.style.overflow;
+    render(<Example />);
+    const trigger = screen.getByRole('button', { name: 'Open empty drawer' });
+    await user.tab();
+    expect(trigger).toHaveFocus();
+    await user.keyboard('{Enter}');
+    const drawer = screen.getByRole('dialog', { name: 'Empty drawer' });
+    const close = within(drawer).getByRole('button', { name: 'Close drawer' });
+    await waitFor(() => expect(close).toHaveFocus());
+    expect(document.body.style.overflow).toBe('hidden');
+    await user.tab();
+    expect(close).toHaveFocus();
+    await user.tab({ shift: true });
+    expect(close).toHaveFocus();
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog', { name: 'Empty drawer' })).toBeNull();
+    expect(trigger).toHaveFocus();
+    expect(document.body.style.overflow).toBe(originalOverflow);
   });
 
   it('owns focus, Escape and scroll in stack order', async () => {

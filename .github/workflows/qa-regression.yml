@@ -1,0 +1,103 @@
+name: QA regression
+
+on:
+  pull_request:
+    branches: [main, dev]
+  workflow_dispatch:
+    inputs:
+      frontend_sha:
+        description: Frontend commit SHA containing the regression suite
+        required: true
+        type: string
+      backend_sha:
+        description: Backend commit SHA containing the regression launcher
+        required: true
+        type: string
+      batch:
+        description: Regression selection
+        type: choice
+        default: all
+        options:
+          - all
+          - pilot
+
+permissions:
+  contents: read
+
+jobs:
+  local-regression:
+    if: github.event_name == 'workflow_dispatch' || vars.QA_BACKEND_SHA != ''
+    # Keep the hosted image on a distribution supported by the locked Playwright version.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        batch: ${{ fromJSON(inputs.batch == 'all' && '["pilot","B1","B2","B3","B4","B5","B6","B7","B8","B9"]' || '["pilot"]') }}
+    env:
+      QA_FRONTEND_SHA: ${{ inputs.frontend_sha || github.event.pull_request.head.sha }}
+      QA_BACKEND_SHA: ${{ inputs.backend_sha || vars.QA_BACKEND_SHA }}
+      QA_BACKEND_DIR: ${{ github.workspace }}/backend
+      QA_BATCH: ${{ matrix.batch }}
+    steps:
+      - name: Validate frontend and backend revisions
+        shell: bash
+        run: |
+          if [[ ! "$QA_FRONTEND_SHA" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "Supply a full frontend commit SHA."
+            exit 1
+          fi
+          if [[ ! "$QA_BACKEND_SHA" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "Configure QA_BACKEND_SHA with a full backend commit SHA."
+            exit 1
+          fi
+      - name: Check out frontend
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ env.QA_FRONTEND_SHA }}
+          path: frontend
+          persist-credentials: false
+      - name: Check out backend
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ github.repository_owner }}/video-platform-backend
+          ref: ${{ env.QA_BACKEND_SHA }}
+          token: ${{ secrets.QA_BACKEND_READ_TOKEN || github.token }}
+          path: backend
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: |
+            frontend/package-lock.json
+            frontend/e2e/package-lock.json
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: maven
+          cache-dependency-path: backend/pom.xml
+      - name: Install frontend and browser dependencies
+        working-directory: frontend
+        run: |
+          npm ci
+          npm ci --prefix e2e
+          npm exec --prefix e2e -- playwright install --with-deps chromium
+      - name: Run local regression batch
+        working-directory: frontend
+        run: |
+          npm run qa:typecheck
+          npm run qa:local -- --batch "$QA_BATCH"
+      - name: Upload sanitized results
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: qa-regression-${{ matrix.batch }}
+          path: |
+            frontend/.qa-results/*/run.json
+            frontend/.qa-results/*/results.json
+            frontend/.qa-results/*/results.jsonl
+            frontend/.qa-results/*/junit.xml
+          if-no-files-found: ignore
+          retention-days: 14

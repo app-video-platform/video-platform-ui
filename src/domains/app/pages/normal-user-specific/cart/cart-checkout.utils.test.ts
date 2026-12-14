@@ -122,6 +122,51 @@ describe('cart checkout utils', () => {
     expect(randomUUID).toHaveBeenCalledTimes(2);
   });
 
+  it('shares a key across reordered IDs and rotates at the exact thirty-minute boundary', () => {
+    const randomUUID = mockCryptoRandomUUID(['before-expiry', 'at-expiry']);
+    expect(getIdempotencyKeyForCart(['second', 'first'], 1000)).toBe('before-expiry');
+    expect(getIdempotencyKeyForCart(['first', 'second'], 1000 + 30 * 60 * 1000 - 1)).toBe('before-expiry');
+    expect(getIdempotencyKeyForCart(['first', 'second'], 1000 + 30 * 60 * 1000)).toBe('at-expiry');
+    expect(randomUUID).toHaveBeenCalledTimes(2);
+  });
+
+  it('recovers malformed idempotency JSON and tolerates denied session storage', () => {
+    const randomUUID = mockCryptoRandomUUID(['repaired', 'unavailable']);
+    window.sessionStorage.setItem('commerceCheckout:idempotency:v1', '{broken');
+    expect(getIdempotencyKeyForCart(['first'], 1000)).toBe('repaired');
+    const get = jest.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+      throw new DOMException('Synthetic denied storage', 'SecurityError');
+    });
+    const set = jest.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new DOMException('Synthetic denied storage', 'SecurityError');
+    });
+    try {
+      expect(getIdempotencyKeyForCart(['first'], 2000)).toBe('unavailable');
+      expect(randomUUID).toHaveBeenCalledTimes(2);
+    } finally {
+      get.mockRestore();
+      set.mockRestore();
+    }
+  });
+
+  it('accepts exactly twenty eligible IDs and rejects missing IDs before constructing requests', () => {
+    expect(validatePaidCart(Array.from({ length: 20 }, (_, index) => paidProduct({ id: `id-${index}` })))).toEqual({ valid: true });
+    expect(validatePaidCart([paidProduct({ id: undefined })])).toEqual({
+      valid: false, message: 'One or more cart products cannot be checked out yet.',
+    });
+    expect(validatePaidCart([paidProduct(), paidProduct()])).toEqual({
+      valid: false, message: 'Duplicate products cannot be checked out together.',
+    });
+  });
+
+  it('returns a session without inventing an order or polling when order identity is absent', async () => {
+    mockCryptoRandomUUID(['no-order-key']);
+    (createCommerceCheckoutSessionAPI as jest.Mock).mockResolvedValue({ status: 'PENDING' });
+    const result = await startPaidCheckout([paidProduct()]);
+    expect(result).toEqual({ session: { status: 'PENDING' } });
+    expect(getCommerceOrderAPI).not.toHaveBeenCalled();
+  });
+
   it('starts paid checkout with only productIds and the generated key', async () => {
     mockCryptoRandomUUID(['checkout-key']);
     (createCommerceCheckoutSessionAPI as jest.Mock).mockResolvedValue({
